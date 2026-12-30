@@ -92,7 +92,8 @@ diretto_librerie() { # cartelle delle librerie: le nostre copie, poi quelle di l
       if [[ $l == /* && -d $root$l ]]; then out+=":$root$l"; fi
     done <"$f"
   done
-  printf '%s:%s:%s' "$out" "$root/usr/lib/aarch64-linux-gnu" "$root/usr/lib"
+  # libpulsecommon: libpulse la cerca con un percorso assoluto, che senza proot non c'è (app muta)
+  printf '%s:%s:%s:%s' "$out" "$root/usr/lib/aarch64-linux-gnu" "$root/usr/lib/aarch64-linux-gnu/pulseaudio" "$root/usr/lib"
 }
 
 diretto_segna() { # diretto_segna programma motivo → d'ora in poi in proot (fino a glibc nuovo o tod diretto riprova)
@@ -257,7 +258,7 @@ diretto_run() { # diretto_run comando [argomenti] → esce come l'app; 97 = senz
     HOME="$(diretto_casa "$root" "$u")" USER="$u" LOGNAME="$u" SHELL=/bin/bash
     TMPDIR="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR/xdg-${uid:-$u}"
     GCONV_PATH="$root/usr/lib/aarch64-linux-gnu/gconv"
-    PULSE_SERVER=127.0.0.1 NO_AT_BRIDGE=1 MOZ_FAKE_NO_SANDBOX=1 APPIMAGE_EXTRACT_AND_RUN=1
+    PULSE_SERVER="unix:$TMPDIR/pulse/native" NO_AT_BRIDGE=1 MOZ_FAKE_NO_SANDBOX=1 APPIMAGE_EXTRACT_AND_RUN=1
   )
   local f l
   for f in locale session gpu; do
@@ -291,7 +292,8 @@ diretto_run() { # diretto_run comando [argomenti] → esce come l'app; 97 = senz
   if [[ -n ${XDG_CURRENT_DESKTOP:-} ]]; then amb+=(XDG_CURRENT_DESKTOP="$XDG_CURRENT_DESKTOP"); fi
   mkdir -p "$TMPDIR/xdg-${uid:-$u}" && chmod 700 "$TMPDIR/xdg-${uid:-$u}"
   # librerie che il caricatore non trova (RPATH assoluti, cartelle fuori da ld.so.conf): subito in proot
-  if env -i "${amb[@]}" "$d/ld.so" --list "$real" 2>&1 | grep -q 'not found'; then
+  # senza canale: con pipefail grep -q lo chiude, ld.so muore e "manca" diventava "c'è tutto"
+  if [[ $(env -i "${amb[@]}" "$d/ld.so" --list "$real" 2>&1 || true) == *'not found'* ]]; then
     diretto_segna "$c" "librerie mancanti"
     return 97
   fi

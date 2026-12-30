@@ -1313,7 +1313,7 @@ test_diretto_run() { # app di Debian senza proot: programma, script, Electron, r
   : >"$o"; diretto_run app
   has "nome già occupato da altro: il percorso lungo" "HOME=$r/home/dex" "$(cat "$o")"
   rmdir "$casa"; : >"$o"
-  has "librerie: copie nostre, poi ld.so.conf (solo cartelle che ci sono)" "LIB=$d/lib:$r/usr/lib/aarch64-linux-gnu:$r/usr/lib" "$out"
+  has "librerie: copie nostre, poi ld.so.conf (solo cartelle che ci sono)" "LIB=$d/lib:$r/usr/lib/aarch64-linux-gnu:$r/usr/lib/aarch64-linux-gnu/pulseaudio:$r/usr/lib" "$out"
   diretto_run script x
   has "script: l'interprete del container, lo script come argomento" "--argv0 /usr/bin/python3 $r/usr/bin/python3 /usr/bin/script x" "$(cat "$o")"; : >"$o"
   diretto_run editor --no-sandbox
@@ -7623,7 +7623,7 @@ test_audio_start_and_ensure() {
   local st="$HOME/pulse_state"
   audio_start
   has "demone nella cartella della sessione" "pulseaudio --start --exit-idle-time=-1 XDG_RUNTIME_DIR=$TMPDIR" "$(cat "$st/calls")"
-  has "modulo TCP per il container" "module-native-protocol-tcp" "$(cat "$st/modules")"
+  hasnt "nessuna porta di rete" "protocol-tcp" "$(cat "$st/modules")"
   hasnt "niente sospensione dell'uscita" "module-suspend-on-idle" "$(cat "$st/modules")"
   eq "uscita predefinita" AAudio_sink "$(cat "$st/default")"
   has "pactl parla al socket del desktop" "PULSE_SERVER=unix:$TMPDIR/pulse/native" "$(cat "$st/calls")"
@@ -7638,8 +7638,14 @@ test_audio_start_and_ensure() {
   printf '0\tmodule-native-protocol-tcp\t\n' >"$st/modules"
   audio_ensure
   has "uscita creata" "module-aaudio-sink" "$(cat "$st/modules")"
-  # il TCP non viene caricato due volte
-  eq "un solo modulo TCP" 1 "$(grep -c module-native-protocol-tcp "$st/modules")"
+  # la porta di rete di tod fino al 30 dicembre: chiusa, e mai più riaperta
+  hasnt "nessuna porta di rete per l'audio" "protocol-tcp" "$(cat "$st/modules")"
+  : >"$st/calls"
+  audio_ensure
+  hasnt "niente da chiudere: non si tocca" "protocol-tcp" "$(cat "$st/calls")"
+  local p
+  p=$(grep -rnE 'load-module module-native-protocol-tcp|PULSE_SERVER["=: ]+127' "$ROOT/lib" "$ROOT/share" --include='*.sh' --include='*.py' || true)
+  eq "nessuno usa più la porta" "" "$p"
 }
 
 test_session_uses_audio_socket() {

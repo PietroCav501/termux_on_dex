@@ -158,7 +158,7 @@ EOF
 }
 
 cx_install_runner() {
-  cx_write /usr/local/bin/tod-run 755 < <(sed "s|TOD_FS_SO_PLACEHOLDER|${TOD_TERMUX_HOME:-$HOME}/.local/share/tod-usb/tod-fs-glibc.so|" <<'EOF'
+  cx_write /usr/local/bin/tod-run 755 < <(sed "s|TOD_FS_SO_PLACEHOLDER|${TOD_TERMUX_HOME:-$HOME}/.local/share/tod-usb/tod-fs-glibc.so|; s|TOD_TMPDIR_PLACEHOLDER|$TMPDIR|" <<'EOF'
 #!/bin/sh
 # tod-run - generato da Termux On DeX.
 # Avvia un programma del container con ambiente pulito (niente percorsi o
@@ -180,7 +180,7 @@ elif [ -f "$E/gpu.env" ]; then
 fi
 # Vulkan del telefono (Venus): solo mentre il server grafico nostro è acceso
 if [ -f "$E/vulkan.env" ] && [ -f /tmp/tod-virgl.venus ]; then set -a; . "$E/vulkan.env"; set +a; fi
-export DISPLAY="${DISPLAY:-:0}" PULSE_SERVER="${PULSE_SERVER:-127.0.0.1}"
+export DISPLAY="${DISPLAY:-:0}" PULSE_SERVER="${PULSE_SERVER:-unix:TOD_TMPDIR_PLACEHOLDER/pulse/native}"
 export NO_AT_BRIDGE=1 MOZ_FAKE_NO_SANDBOX=1
 # gli AppImage chiedono FUSE, che in proot non c'è: si estraggono e partono lo stesso
 export APPIMAGE_EXTRACT_AND_RUN=1
@@ -381,7 +381,9 @@ cx_sync_look() { # le app Debian con lo stesso aspetto del desktop: tema, icone,
 }
 
 cx_sync_session_env() {
-  printf 'DISPLAY=%s\nPULSE_SERVER=127.0.0.1\n' "${DISPLAY:-:0}" | cx_write /etc/tod/session.env 644
+  # con proot la memoria condivisa (memfd) di PulseAudio non passa dal socket: "Protocol error" e app muta
+  printf 'enable-memfd = no\n' | cx_write /etc/pulse/client.conf.d/50-tod.conf 644
+  printf 'DISPLAY=%s\nPULSE_SERVER=unix:%s/pulse/native\n' "${DISPLAY:-:0}" "$TMPDIR" | cx_write /etc/tod/session.env 644
 }
 
 # ----------------------------------------------------------------------------

@@ -376,7 +376,7 @@ def ambiente(appid, rad, rd, ad, meta_app, meta_rt, proot):
          "LANG": os.environ.get("TOD_STORE_LANG") or "C.UTF-8", "TMPDIR": tmp,
          "XDG_RUNTIME_DIR": os.environ.get("TOD_STORE_RUNTIME_DIR") or os.path.join(tmp, "xdg-store"),
          "DISPLAY": os.path.join(tmp, ".X11-unix", "X" + n), "FLATPAK_ID": appid,
-         "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb", "PULSE_SERVER": "127.0.0.1", "NO_AT_BRIDGE": "1"}
+         "GDK_BACKEND": "x11", "QT_QPA_PLATFORM": "xcb", "PULSE_SERVER": "unix:" + os.path.join(tmp, "pulse", "native"), "NO_AT_BRIDGE": "1"}
     a.update(xdg)
     for m in (meta_rt, meta_app):   # [Environment] di runtime e app, come flatpak
         if m.has_section("Environment"):

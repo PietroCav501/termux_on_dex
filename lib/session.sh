@@ -53,16 +53,19 @@ audio_kill() {
 
 audio_module_ids() { audio_pactl list short modules 2>/dev/null | awk -v m="$1" '$2 == m {print $1}' || true; }
 
-audio_ensure() { # modulo TCP per il container, un'uscita vera, niente sospensione
+audio_niente_rete() { # le app Debian usano il socket privato del desktop: su una porta chiunque in rete, e ogni app, arrivava all'audio
+  local m
+  for m in $(audio_module_ids module-native-protocol-tcp); do audio_pactl unload-module "$m" >/dev/null 2>&1 || true; done
+}
+
+audio_ensure() { # nessuna porta di rete, un'uscita vera, niente sospensione
   local i want have_a have_s m
   for ((i = 0; i < 20; i++)); do
     if audio_pactl info >/dev/null 2>&1; then break; fi
     sleep 0.25
   done
   audio_pactl info >/dev/null 2>&1 || return 1
-  if [[ -z $(audio_module_ids module-native-protocol-tcp) ]]; then
-    audio_pactl load-module module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1 >/dev/null 2>&1 || true
-  fi
+  audio_niente_rete
   # su Android l'uscita sospesa spesso non si risveglia più
   for m in $(audio_module_ids module-suspend-on-idle); do audio_pactl unload-module "$m" >/dev/null 2>&1 || true; done
   want=$(conf_get AUDIO_SINK auto)
@@ -109,8 +112,8 @@ audio_test() {
     r2=ko
     # la nota passa da un file nella /tmp condivisa: lo stdin di cx_root è già lo script
     audio_tone >"$TMPDIR/tod-tone.raw"
-    if cx_root /tmp/tod-tone.raw <<'EOF'; then r2=ok; fi
-PULSE_SERVER=127.0.0.1 pacat --raw --format=u8 --rate=16000 --channels=1 "$1"
+    if cx_root /tmp/tod-tone.raw "$(audio_socket)" <<'EOF'; then r2=ok; fi
+PULSE_SERVER=$2 pacat --raw --format=u8 --rate=16000 --channels=1 "$1"
 EOF
     rm -f "$TMPDIR/tod-tone.raw"
   fi
@@ -127,7 +130,7 @@ audio_status() {
   elif [[ -n $(audio_module_ids module-sles-sink) ]]; then m="OpenSL ES"
   else m="—"; fi
   printf '  %-12s %s\n' "Driver" "$m"
-  printf '  %-12s %s\n' "Container" "$([[ -n $(audio_module_ids module-native-protocol-tcp) ]] && echo "TCP 127.0.0.1 ok" || t missing)"
+  printf '  %-12s %s\n' "Container" "$([[ -S $TMPDIR/pulse/native ]] && echo "ok" || t missing)"
   local inputs
   # senza risposta da PulseAudio niente "Errore inatteso": pipefail + wc -l fallivano insieme
   inputs=$(audio_pactl list short sink-inputs 2>/dev/null) || inputs=""
